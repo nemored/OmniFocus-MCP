@@ -967,6 +967,8 @@ function generateFieldMapping(entity: string, fields?: string[]): string {
           status: projectStatusMap[item.status] || "Unknown",
           folderName: item.parentFolder ? item.parentFolder.name : null,
           taskCount: taskArray.length,
+          sequential: Boolean(item.sequential),
+          containsSingletonActions: Boolean(item.containsSingletonActions),
           tagNames: item.tags ? item.tags.map(t => t.name) : [],
           tags: ${TAG_OBJECTS_JS},
           flagged: item.flagged || false,

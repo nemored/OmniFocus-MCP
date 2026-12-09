@@ -894,3 +894,11 @@ describe('filters that do not apply to the entity are refused, not ignored', () 
     expect(script).toContain('folderStatusMap[item.status] === "Dropped"');
   });
 });
+
+describe('generateFieldMapping - default project fields', () => {
+  it('reports the project type without it being requested', () => {
+    const result = generateFieldMapping('projects');
+    expect(result).toContain('sequential: Boolean(item.sequential)');
+    expect(result).toContain('containsSingletonActions: Boolean(item.containsSingletonActions)');
+  });
+});
