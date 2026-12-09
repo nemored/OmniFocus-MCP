@@ -165,6 +165,15 @@ Remove a task or project.
 - `id` or `name`: which item to remove
 - `itemType`: `task` or `project`
 
+### `convert_task_to_project`
+
+Convert an existing task, along with its subtasks, into a project. Prefer this to re-creating the task, which would lose its subtasks and any `omnifocus:///` links.
+
+- `id` or `name`: which task to convert (`name` must match exactly one task)
+- `folderName` *(optional)*: folder for the new project. Default: the folder of the project the task was in, or the top level for an inbox task.
+
+Returns the new project's id, the form `edit_item`, `remove_item` and `query_omnifocus` use for projects. Converting something that is already a project is an error.
+
 ### `batch_add_items`
 
 Create multiple tasks and projects in one operation. Each item accepts the same fields as `add_omnifocus_task` / `add_project`, plus `type` (`task` or `project`) and optional hierarchy helpers:
