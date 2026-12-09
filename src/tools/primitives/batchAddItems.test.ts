@@ -128,3 +128,15 @@ describe('batchAddItems tempId resolution', () => {
     expect(mocks.addOmniFocusTask.mock.calls[1][0]).toMatchObject({ projectId: 'explicit' });
   });
 });
+
+describe('batchAddItems project type', () => {
+  it('forwards sequential and singleActionList to addProject', async () => {
+    await batchAddItems([
+      { type: 'project', name: 'Steps', sequential: true },
+      { type: 'project', name: 'Area', singleActionList: true },
+    ]);
+
+    expect(mocks.addProject.mock.calls[0][0]).toMatchObject({ sequential: true });
+    expect(mocks.addProject.mock.calls[1][0]).toMatchObject({ singleActionList: true });
+  });
+});

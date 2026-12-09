@@ -12,7 +12,7 @@ export const schema = z.object({
   flagged: z.boolean().optional().describe("Flag the project"),
   estimatedMinutes: z.number().optional().describe("Time estimate in minutes"),
   tags: z.array(z.string()).optional().describe("Tag names to assign"),
-  singleActionList: z.boolean().optional().describe("Create a single-action list"),
+  singleActionList: z.boolean().optional().describe("Single-action list"),
   folderName: z.string().optional().describe("Folder to place the project in (root if omitted)"),
   sequential: z.boolean().optional().describe("Make tasks sequential (default: false)"),
   repeat: repeatShape.optional()
