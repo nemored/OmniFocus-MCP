@@ -10,6 +10,8 @@ import {
   generateProjectLookupScript,
   generateOccurrenceGuardScript,
   JSON_ESCAPE_HANDLER,
+  TAG_RESOLVER_HANDLER,
+  tagResolveScript,
 } from '../../utils/appleScriptHelpers.js';
 import {
   repetitionRuleScript,
@@ -132,7 +134,7 @@ export function generateAppleScript(params: EditItemParams): string {
   }
   
   // Build the complete script
-  let script = JSON_ESCAPE_HANDLER;
+  let script = JSON_ESCAPE_HANDLER + ((params.addTags?.length || params.removeTags?.length || params.replaceTags?.length) ? TAG_RESOLVER_HANDLER : '');
 
   // Add date constructions outside tell blocks
   if (datePreScripts.length > 0) {
@@ -213,6 +215,10 @@ export function generateAppleScript(params: EditItemParams): string {
         set itemId to id of foundItem as string
         set changedProperties to {}
         ${params.allowPastOccurrence ? '' : generateOccurrenceGuardScript('foundItem', `{\\"success\\":false,\\"error\\":\\"This is a completed occurrence of a repeating item, not a duplicate. Mutating it can cascade through the live repeat chain. Query without includeCompleted to get the live occurrence, or pass allowPastOccurrence: true if you really mean this one.\\"}`)}
+        ${params.replaceTags && params.replaceTags.length > 0 ? tagResolveScript('replaceTagIds', params.replaceTags, 'create') : [
+          params.addTags && params.addTags.length > 0 ? tagResolveScript('addTagIds', params.addTags, 'create') : '',
+          params.removeTags && params.removeTags.length > 0 ? tagResolveScript('removeTagIds', params.removeTags, 'skip') : '',
+        ].join('')}
 `;
   
   // Common property updates for both tasks and projects
@@ -298,66 +304,40 @@ export function generateAppleScript(params: EditItemParams): string {
   // Tag operations apply to both tasks and projects (OmniFocus supports tags on
   // projects too). Kept in the common section so project edits aren't a no-op.
   if (params.replaceTags && params.replaceTags.length > 0) {
-    const tagsList = params.replaceTags.map(tag => `"${escapeAppleScriptString(tag)}"`).join(", ");
     script += `
-        -- Replace all tags
-        set tagNames to {${tagsList}}
+        -- Replace all tags (ids were resolved above, before anything changed)
         set existingTags to tags of foundItem
-
-        -- First clear all existing tags
         repeat with existingTag in existingTags
           remove existingTag from tags of foundItem
         end repeat
-
-        -- Then add new tags
-        repeat with tagName in tagNames
-          set tagObj to missing value
-          try
-            set tagObj to first flattened tag where name = (tagName as string)
-          on error
-            -- Tag doesn't exist, create it
-            set tagObj to make new tag with properties {name:(tagName as string)}
-          end try
-          if tagObj is not missing value then
-            add tagObj to tags of foundItem
-          end if
+        repeat with tid in replaceTagIds
+          set tagObj to first flattened tag whose id is (tid as string)
+          add tagObj to tags of foundItem
         end repeat
         set end of changedProperties to "tags (replaced)"
 `;
   } else {
-    // Add tags if specified
     if (params.addTags && params.addTags.length > 0) {
-      const tagsList = params.addTags.map(tag => `"${escapeAppleScriptString(tag)}"`).join(", ");
       script += `
         -- Add tags
-        set tagNames to {${tagsList}}
-        repeat with tagName in tagNames
-          set tagObj to missing value
-          try
-            set tagObj to first flattened tag where name = (tagName as string)
-          on error
-            -- Tag doesn't exist, create it
-            set tagObj to make new tag with properties {name:(tagName as string)}
-          end try
-          if tagObj is not missing value then
-            add tagObj to tags of foundItem
-          end if
+        repeat with tid in addTagIds
+          set tagObj to first flattened tag whose id is (tid as string)
+          add tagObj to tags of foundItem
         end repeat
         set end of changedProperties to "tags (added)"
 `;
     }
 
-    // Remove tags if specified
     if (params.removeTags && params.removeTags.length > 0) {
-      const tagsList = params.removeTags.map(tag => `"${escapeAppleScriptString(tag)}"`).join(", ");
       script += `
-        -- Remove tags
-        set tagNames to {${tagsList}}
-        repeat with tagName in tagNames
-          try
-            set tagObj to first flattened tag where name = (tagName as string)
-            remove tagObj from tags of foundItem
-          end try
+        -- Remove tags (a reference that matched no tag is skipped)
+        repeat with tid in removeTagIds
+          if (tid as string) is not "" then
+            try
+              set tagObj to first flattened tag whose id is (tid as string)
+              remove tagObj from tags of foundItem
+            end try
+          end if
         end repeat
         set end of changedProperties to "tags (removed)"
 `;

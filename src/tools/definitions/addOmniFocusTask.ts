@@ -12,7 +12,7 @@ export const schema = z.object({
   plannedDate: z.string().optional().describe("Planned date — the day you intend to work on it (YYYY-MM-DD or full ISO)"),
   flagged: z.boolean().optional().describe("Flag the task"),
   estimatedMinutes: z.number().optional().describe("Time estimate in minutes"),
-  tags: z.array(z.string()).optional().describe("Tag names to assign"),
+  tags: z.array(z.string()).optional().describe("Tag ids, paths or names; shared names refused"),
   projectId: z.string().optional().describe("Project id to place the task in; takes precedence over projectName. Prefer when names are ambiguous"),
   projectName: z.string().optional().describe("Project name or folder path ('Work/My Project') to place the task in; defaults to inbox. To move an EXISTING task, use edit_item with newProjectName instead of creating a duplicate here"),
   // Hierarchy support

@@ -46,6 +46,8 @@ TOOL GUIDANCE:
 - Use the "fields" parameter to request only needed fields
 - Use "summary: true" for quick counts without full data
 - For batch operations, prefer batch_add_items/batch_remove_items over repeated single calls
+- Queries can take 10-15 s on a large database: call one at a time, set limit, use fields/summary, and do not retry in a loop after a failure
+- Tag names repeat across parents: read the tags field ({id, name, path}) and pass tag ids or full paths (A > B > C); a bare name shared by several tags is refused
 
 RESOURCES:
 - omnifocus://inbox — current inbox items

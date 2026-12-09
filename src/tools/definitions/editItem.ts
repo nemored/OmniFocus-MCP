@@ -20,9 +20,9 @@ export const schema = z.object({
 
   // Task-specific fields
   newStatus: z.enum(['incomplete', 'completed', 'dropped', 'skipped']).optional().describe("New task status. 'skipped' (repeating tasks only) completes the occurrence to trigger the next repeat, then drops the instance"),
-  addTags: z.array(z.string()).optional().describe("Tags to add"),
-  removeTags: z.array(z.string()).optional().describe("Tags to remove"),
-  replaceTags: z.array(z.string()).optional().describe("Replace all tags with these"),
+  addTags: z.array(z.string()).optional().describe("Tag ids, paths (A > B) or names"),
+  removeTags: z.array(z.string()).optional().describe("Tags to remove (ids, paths, names)"),
+  replaceTags: z.array(z.string()).optional().describe("Replace all tags (ids, paths, names)"),
   newProjectName: z.string().optional().describe("Move the task to this project (name or folder path like 'Work/My Project'); \"\" or 'inbox' moves it to the inbox (tasks only)"),
   newParentTaskId: z.string().optional().describe("Nest under this task id; \"\" = top level (tasks only)"),
   position: z.union([

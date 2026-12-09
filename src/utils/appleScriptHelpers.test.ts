@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateFolderLookupScript, generateProjectLookupScript } from './appleScriptHelpers.js';
+import { generateFolderLookupScript, generateProjectLookupScript, TAG_RESOLVER_HANDLER, tagResolveScript } from './appleScriptHelpers.js';
 
 describe('generateFolderLookupScript', () => {
   it('generates simple name lookup for single-component path', () => {
@@ -147,5 +147,16 @@ describe('generateProjectLookupScript', () => {
     const errorJson = '{\\\"success\\\":false}';
     const result = generateProjectLookupScript('Test', 'p', errorJson);
     expect(result).toContain(`return "${errorJson}"`);
+  });
+});
+
+describe('tag references', () => {
+  it('resolves every reference before the caller changes anything, refusing ambiguous names', () => {
+    expect(TAG_RESOLVER_HANDLER).toContain('number 9002');
+    expect(TAG_RESOLVER_HANDLER).toContain('every flattened tag whose id is');
+    const script = tagResolveScript('ids', ['Context > A > Primary', 'say "hi"'], 'create');
+    expect(script).toContain('set ids to {}');
+    expect(script).toContain('"Context > A > Primary", "say \\"hi\\""');
+    expect(script).toContain('my resolveTagId((tagRef as string), "create")');
   });
 });

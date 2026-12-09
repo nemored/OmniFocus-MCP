@@ -44,6 +44,7 @@
           name: tag.name,
           parentTagID: parentTagID,
           parentName: parentTagID ? (parentNameMap[parentTagID] || null) : null,
+          path: (function (x) { const p = []; for (; x; x = x.parent) p.unshift(x.name); return p.join(' > '); })(tag),
           active: effectiveActive,
           allowsNextAction: tag.allowsNextAction,
           taskCount: taskCount

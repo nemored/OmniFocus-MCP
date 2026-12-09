@@ -77,6 +77,74 @@ end jsonEscape
 `;
 
 /**
+ * Tag references accept an id, a full path ("Context > Accessory > iPad > Primary")
+ * or a bare name. A bare name that matches more than one tag is refused rather than
+ * resolved to whichever OmniFocus lists first.
+ *
+ * `resolveTagId` returns the tag's id, so callers look it up again with
+ * `first flattened tag whose id is ...` (a reference held across the handler
+ * boundary is not worth the risk). `onMissing` is "error", "create" (bare names
+ * only) or "skip" (returns ""). Errors carry number 9001 (not found) or 9002
+ * (ambiguous).
+ */
+export const TAG_RESOLVER_HANDLER = `
+on resolveTagId(tagText, onMissing)
+  tell application "OmniFocus"
+    tell front document
+      if tagText contains " > " then
+        set oldDelims to AppleScript's text item delimiters
+        set AppleScript's text item delimiters to " > "
+        set pathParts to text items of tagText
+        set AppleScript's text item delimiters to oldDelims
+        set cur to missing value
+        repeat with partRef in pathParts
+          set partName to partRef as string
+          if cur is missing value then
+            set cands to (every tag whose name is partName)
+          else
+            set cands to (every tag of cur whose name is partName)
+          end if
+          if (count of cands) is 0 then
+            if onMissing is "skip" then return ""
+            error "No tag at path: " & tagText number 9001
+          end if
+          if (count of cands) > 1 then error "More than one tag at path: " & tagText number 9002
+          set cur to item 1 of cands
+        end repeat
+        return id of cur as string
+      end if
+      set byId to (every flattened tag whose id is tagText)
+      if (count of byId) is 1 then return id of item 1 of byId as string
+      set byName to (every flattened tag whose name is tagText)
+      if (count of byName) > 1 then error "Ambiguous tag name \\"" & tagText & "\\": " & (count of byName) & " tags have it. Use a tag id or a full path such as \\"Parent > " & tagText & "\\"." number 9002
+      if (count of byName) is 1 then return id of item 1 of byName as string
+      if onMissing is "skip" then return ""
+      if onMissing is "create" then return id of (make new tag with properties {name:tagText}) as string
+      error "No tag matches: " & tagText number 9001
+    end tell
+  end tell
+end resolveTagId
+`;
+
+/**
+ * AppleScript that resolves every reference into `varName` (a list of ids) before
+ * the caller changes anything. Entries are "" where onMissing is "skip" found nothing.
+ * Must sit inside a `tell front document` block.
+ */
+export function tagResolveScript(
+  varName: string,
+  refs: string[],
+  onMissing: 'error' | 'create' | 'skip'
+): string {
+  const list = refs.map(r => `"${escapeAppleScriptString(r)}"`).join(', ');
+  return `
+        set ${varName} to {}
+        repeat with tagRef in {${list}}
+          set end of ${varName} to my resolveTagId((tagRef as string), "${onMissing}")
+        end repeat`;
+}
+
+/**
  * Generate AppleScript that resolves a folder by path (e.g. "Work/Engineering")
  * or by simple name (e.g. "Work"). Sets `varName` to the found folder object,
  * or returns `errorReturnJson` if not found.

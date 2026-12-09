@@ -8,6 +8,8 @@ import {
   escapeForJsonInAppleScript,
   generateProjectLookupScript,
   JSON_ESCAPE_HANDLER,
+  TAG_RESOLVER_HANDLER,
+  tagResolveScript,
 } from '../../utils/appleScriptHelpers.js';
 import { repetitionRuleScript, type RepetitionSpec } from '../../utils/repetitionRule.js';
 
@@ -84,10 +86,11 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
     : '';
 
   // Construct AppleScript with error handling
-  let script = JSON_ESCAPE_HANDLER + datePreScript + `
+  let script = JSON_ESCAPE_HANDLER + (tags.length > 0 ? TAG_RESOLVER_HANDLER : '') + datePreScript + `
   try
     tell application "OmniFocus"
       tell front document
+        ${tags.length > 0 ? tagResolveScript('tagIds', tags, 'create') : ''}
         -- Resolve target project up front: by id if provided, else by name, else missing
         set targetProject to missing value
         if "${projectId}" is not "" then
@@ -215,22 +218,10 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
         set taskId to id of newTask as string
         
         -- Add tags if provided
-        ${tags.length > 0 ? tags.map(tag => {
-          const sanitizedTag = escapeAppleScriptString(tag);
-          return `
-          try
-            set theTag to first flattened tag where name = "${sanitizedTag}"
-            add theTag to tags of newTask
-          on error
-            -- Tag might not exist, try to create it
-            try
-              set theTag to make new tag with properties {name:"${sanitizedTag}"}
-              add theTag to tags of newTask
-            on error
-              -- Could not create or add tag
-            end try
-          end try`;
-        }).join('\n') : ''}
+        ${tags.length > 0 ? `repeat with tid in tagIds
+          set theTag to first flattened tag whose id is (tid as string)
+          add theTag to tags of newTask
+        end repeat` : ''}
         
         -- Return success with task ID and placement. The name is deliberately NOT
         -- echoed here: the caller already knows it, and splicing it into
