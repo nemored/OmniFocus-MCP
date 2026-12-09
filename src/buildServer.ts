@@ -10,6 +10,7 @@ import { withUpgradeNudge } from './daemon/upgradeNudge.js';
 import * as dumpDatabaseTool from './tools/definitions/dumpDatabase.js';
 import * as addOmniFocusTaskTool from './tools/definitions/addOmniFocusTask.js';
 import * as addProjectTool from './tools/definitions/addProject.js';
+import * as convertTaskToProjectTool from './tools/definitions/convertTaskToProject.js';
 import * as removeItemTool from './tools/definitions/removeItem.js';
 import * as editItemTool from './tools/definitions/editItem.js';
 import * as batchAddItemsTool from './tools/definitions/batchAddItems.js';
@@ -135,6 +136,13 @@ export function createOmniFocusServer(): BuiltServer {
     "Edit an existing task or project. Also how you MOVE a task: set newProjectName (or \"\" / \"inbox\"). Prefer moving an existing task over re-creating it — never make duplicates.",
     editItemTool.schema.shape,
     withUpgradeNudge(editItemTool.handler)
+  );
+
+  server.tool(
+    "convert_task_to_project",
+    "Convert an existing task (and its subtasks) into a project. Prefer this over re-creating it.",
+    convertTaskToProjectTool.schema.shape,
+    withUpgradeNudge(convertTaskToProjectTool.handler)
   );
 
   server.tool(
