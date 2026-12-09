@@ -1,0 +1,5 @@
+{
+  "name": "omnifocus",
+  "version": "0.1.0",
+  "description": "OmniFocus MCP server (patched 1.17.1) plus a skill on its data model, cost and tag rules"
+}

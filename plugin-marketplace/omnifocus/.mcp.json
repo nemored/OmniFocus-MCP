@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "omnifocus": {
+      "command": "node",
+      "args": ["${HOME}/.local/share/omnifocus-mcp/node_modules/omnifocus-mcp/cli.cjs"],
+      "env": { "OMNIFOCUS_MCP_MAX_CONCURRENT_OSASCRIPT": "1" }
+    }
+  }
+}

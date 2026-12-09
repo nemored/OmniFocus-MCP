@@ -1,0 +1,7 @@
+{
+  "name": "omnifocus-local",
+  "owner": { "name": "Local" },
+  "plugins": [
+    { "name": "omnifocus", "source": "./omnifocus", "description": "OmniFocus MCP server and a skill on how to query and edit it" }
+  ]
+}
