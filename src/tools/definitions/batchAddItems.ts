@@ -30,6 +30,7 @@ export const schema = z.object({
     // Project-specific properties
     folderName: z.string().optional().describe("Projects: folder to place the project in"),
     sequential: z.boolean().optional().describe("Projects: make tasks sequential"),
+    singleActionList: z.boolean().optional().describe("Single-action list"),
     repeat: repeatShape.optional()
   })).describe("Items to add"),
   createSequentially: z.boolean().optional().describe("Process parents before children; even when false, parents are resolved first best-effort")

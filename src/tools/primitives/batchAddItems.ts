@@ -23,6 +23,7 @@ export type BatchAddItemsParams = {
   hierarchyLevel?: number;
   folderName?: string; // For projects
   sequential?: boolean; // For projects
+  singleActionList?: boolean; // For projects
   repeat?: RepetitionSpec; // Repetition rule, tasks and projects alike (#116)
 };
 
@@ -138,6 +139,7 @@ export async function batchAddItems(items: BatchAddItemsParams[]): Promise<Batch
               tags: item.tags,
               folderName: item.folderName,
               sequential: item.sequential,
+              singleActionList: item.singleActionList,
               repeat: item.repeat
             };
 

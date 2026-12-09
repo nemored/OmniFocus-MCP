@@ -64,7 +64,9 @@ describe('schema description budget (#105)', () => {
     // before was 52 chars, too little for three new fields. Deliberate, not drift.
     // Raised from 8300 to 8400 for convert_task_to_project's three fields (71
     // chars, already trimmed to the bone). Deliberate, not drift.
-    expect(total).toBeLessThanOrEqual(8400);
+    // Raised from 8400 to 8450 for the single-action list fields on
+    // add_project, edit_item and batch_add_items. Deliberate, not drift.
+    expect(total).toBeLessThanOrEqual(8450);
   });
 
   it('keeps query_omnifocus — the historical worst offender — under its own budget', () => {
