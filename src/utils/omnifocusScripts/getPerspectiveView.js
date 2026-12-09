@@ -590,6 +590,13 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
     }
 
     let filteredTasks = [];
+    const seenTaskIds = new Set();
+    let incomplete = false;
+    // Checked before each item; once true, the remaining items are skipped.
+    function stopScan() {
+      if (!incomplete && outOfTime(0.7)) incomplete = true;
+      return incomplete;
+    }
     let unknownRuleTypes = [];
     let tasksEvaluated = 0;
 
@@ -607,58 +614,76 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
 
     if (isCustomPerspective && perspectiveRules) {
       flattenedTasks.forEach((task) => {
+        if (stopScan()) return;
         tasksEvaluated++;
         if (isProjectRootTask(task)) return;
         if (evaluateTask(task, perspectiveRules, perspectiveAggregation)) {
-          filteredTasks.push(getTaskDetails(task));
+          filteredTasks.push(task);
         }
       });
     } else {
       // Use built-in perspective logic for default perspectives
       if (perspectiveName === "Inbox") {
         inbox.forEach((task) => {
+          if (stopScan()) return;
           tasksEvaluated++;
-          filteredTasks.push(getTaskDetails(task));
+          filteredTasks.push(task);
         });
       } else if (perspectiveName === "Flagged") {
         flattenedTasks.forEach((task) => {
+          if (stopScan()) return;
           tasksEvaluated++;
           if (task.flagged && !task.completed) {
-            filteredTasks.push(getTaskDetails(task));
+            filteredTasks.push(task);
           }
         });
       } else if (perspectiveName === "Projects") {
         flattenedProjects.forEach((project) => {
+          if (stopScan()) return;
           tasksEvaluated++;
           if (project.status === Project.Status.Active) {
             const projectTask = project.task;
             if (projectTask) {
-              filteredTasks.push(getTaskDetails(projectTask));
+              filteredTasks.push(projectTask);
             }
           }
         });
       } else if (perspectiveName === "Tags") {
         flattenedTags.forEach((tag) => {
           tag.remainingTasks.forEach((task) => {
+            if (stopScan()) return;
             tasksEvaluated++;
-            const taskDetail = getTaskDetails(task);
-            if (!filteredTasks.some((item) => item.id === taskDetail.id)) {
-              filteredTasks.push(taskDetail);
+            const id = task.id.primaryKey;
+            if (!seenTaskIds.has(id)) {
+              seenTaskIds.add(id);
+              filteredTasks.push(task);
             }
           });
         });
       } else {
         flattenedTasks.forEach((task) => {
+          if (stopScan()) return;
           tasksEvaluated++;
           if (task.taskStatus === Task.Status.Available && !task.completed) {
-            filteredTasks.push(getTaskDetails(task));
+            filteredTasks.push(task);
           }
         });
       }
     }
 
+    // Details are built only for the tasks returned, not for every match.
+    const items = [];
+    for (const task of filteredTasks.slice(0, limit)) {
+      if (outOfTime(1)) {
+        incomplete = true;
+        break;
+      }
+      items.push(getTaskDetails(task));
+    }
+
     const response = {
       success: true,
+      incomplete: incomplete,
       perspectiveName: perspectiveDisplayName,
       isCustomPerspective: isCustomPerspective,
       rulesUsed: perspectiveRules !== null,
@@ -669,7 +694,7 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
         tasksEvaluated: tasksEvaluated,
         unknownRuleTypes: unknownRuleTypes.length > 0 ? unknownRuleTypes : undefined,
       },
-      items: filteredTasks.slice(0, limit),
+      items: items,
     };
 
     try {

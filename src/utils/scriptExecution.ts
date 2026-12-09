@@ -350,7 +350,41 @@ export function quoteOmniJSArgs(args: string[]): string {
 /** Exported for tests: the template-literal escaping applied to the OmniJS payload. */
 export const _escapeContentForTest = (content: string) => escapeContent(content);
 
-// Function to execute scripts in OmniFocus using the URL scheme
+// A script keeps running inside OmniFocus after its osascript caller is killed,
+// so long scans have to stop themselves, well before the caller's timeout.
+const SCRIPT_BUDGET_MS = Math.min(
+  resolvePositiveIntEnv('OMNIFOCUS_MCP_SCRIPT_BUDGET_MS', 40_000),
+  Math.floor(OSASCRIPT_TIMEOUT_MS * 0.75)
+);
+
+/**
+ * OmniJS source defining `outOfTime(share)`: true once that share of the budget
+ * has passed. Scans stop at 0.7, leaving the rest for building the output.
+ */
+export function scriptBudgetSource(budgetMs: number = SCRIPT_BUDGET_MS): string {
+  return `const __startedAt = Date.now();
+function outOfTime(share) {
+  return Date.now() - __startedAt >= ${budgetMs} * share;
+}`;
+}
+
+/**
+ * The JXA that hands an OmniJS payload to OmniFocus. It deliberately has no
+ * try/catch: an error must fail osascript so the timeout classification, retry
+ * and circuit breaker above can see it.
+ */
+export function buildJxaWrapper(omniJs: string): string {
+  return `
+    function run() {
+      const app = Application('OmniFocus');
+      app.includeStandardAdditions = true;
+
+      // Run the OmniJS script in OmniFocus and return its output
+      return app.evaluateJavascript(\`${escapeContent(omniJs)}\`);
+    }
+    `;
+}
+
 export async function executeOmniFocusScript(
   scriptPath: string,
   args?: string[]
@@ -403,7 +437,8 @@ export async function executeOmniFocusScript(
     // half-land. Payloads must NOT declare `formatDate` themselves — a `function`
     // declaration alongside this `const` is a redeclaration SyntaxError, which the
     // prelude test asserts against.
-    let wrappedScript = `${JXA_FORMAT_DATE_SOURCE}\n\n${scriptContent}`;
+    const prelude = `${JXA_FORMAT_DATE_SOURCE}\n\n${scriptBudgetSource()}`;
+    let wrappedScript = `${prelude}\n\n${scriptContent}`;
 
     if (args && args.length > 0) {
       // JSON.stringify produces a correctly escaped JS string literal (quotes,
@@ -412,7 +447,7 @@ export async function executeOmniFocusScript(
       // string and inject OmniJS code. The whole wrapped script is escaped for
       // the template literal below, so no further escaping is needed here.
       const quotedArgs = quoteOmniJSArgs(args);
-      wrappedScript = `${JXA_FORMAT_DATE_SOURCE}
+      wrappedScript = `${prelude}
 
 // Set up arguments
 const argv = [${quotedArgs}];
@@ -423,26 +458,7 @@ ${scriptContent}`;
     // Create a temporary file for our JXA wrapper script
     const tempFile = join(tmpdir(), `jxa_wrapper_${crypto.randomUUID()}.js`);
 
-    // Escape the script content properly for use in JXA
-    const escapedScript = escapeContent(wrappedScript);
-
-    // Create a JXA script that will execute our OmniJS script in OmniFocus
-    const jxaScript = `
-    function run() {
-      try {
-        const app = Application('OmniFocus');
-        app.includeStandardAdditions = true;
-
-        // Run the OmniJS script in OmniFocus and capture the output
-        const result = app.evaluateJavascript(\`${escapedScript}\`);
-
-        // Return the result
-        return result;
-      } catch (e) {
-        return JSON.stringify({ error: e.message });
-      }
-    }
-    `;
+    const jxaScript = buildJxaWrapper(wrappedScript);
 
     _logger?.debug("scriptExecution", `Executing OmniFocus script: ${scriptPath}`);
 
@@ -450,13 +466,16 @@ ${scriptContent}`;
     writeFileSync(tempFile, jxaScript);
 
     // Execute the JXA script using osascript (read path — safe to retry on -1712)
-    const { stdout, stderr } = await runOsascriptFile(tempFile, {
-      language: 'JavaScript',
-      retryOnTimeout: true,
-    });
-
-    // Clean up the temporary file
-    unlinkSync(tempFile);
+    let output;
+    try {
+      output = await runOsascriptFile(tempFile, {
+        language: 'JavaScript',
+        retryOnTimeout: true,
+      });
+    } finally {
+      unlinkSync(tempFile);
+    }
+    const { stdout, stderr } = output;
 
     if (stderr) {
       console.error("Script stderr output:", stderr);

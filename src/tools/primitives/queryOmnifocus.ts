@@ -125,6 +125,8 @@ export interface QueryOmnifocusParams {
 }
 
 interface QueryResult {
+  /** The script ran out of time: results cover only part of the database. */
+  incomplete?: boolean;
   success: boolean;
   items?: any[];
   count?: number;
@@ -242,11 +244,13 @@ export async function queryOmnifocus(params: QueryOmnifocusParams): Promise<Quer
     const fs = await import('fs');
     fs.writeFileSync(tempFile, jxaScript);
     
-    // Execute the script
-    const result = await executeOmniFocusScript(tempFile);
-    
-    // Clean up temp file
-    fs.unlinkSync(tempFile);
+    // Execute the script, removing the temp file even if it fails
+    let result;
+    try {
+      result = await executeOmniFocusScript(tempFile);
+    } finally {
+      fs.unlinkSync(tempFile);
+    }
     
     if (result.error) {
       return {
@@ -258,7 +262,8 @@ export async function queryOmnifocus(params: QueryOmnifocusParams): Promise<Quer
     return {
       success: true,
       items: params.summary ? undefined : result.items,
-      count: result.count
+      count: result.count,
+      incomplete: result.incomplete === true
     };
   } catch (error) {
     console.error('Error querying OmniFocus:', error);
@@ -267,6 +272,20 @@ export async function queryOmnifocus(params: QueryOmnifocusParams): Promise<Quer
       error: error instanceof Error ? error.message : 'Unknown error occurred'
     };
   }
+}
+
+/** Tag path as OmniJS source: "Context > Accessory > iPad > Primary". */
+const TAG_PATH_JS = '(x => { const p = []; for (; x; x = x.parent) p.unshift(x.name); return p.join(" > "); })';
+
+/** Tag as OmniJS source for the `tags` field: {id, name, path}. */
+const TAG_OBJECTS_JS = `item.tags ? item.tags.map(t => ({ id: t.id.primaryKey, name: t.name, path: ${TAG_PATH_JS}(t) })) : []`;
+
+/** JS condition: tag variable `v` is the tag `ref` names (an id, a full path, or a name). */
+function tagRefMatch(v: string, ref: string): string {
+  const q = escapeJXA(ref);
+  return ref.includes(' > ')
+    ? `${TAG_PATH_JS}(${v}) === "${q}"`
+    : `(${v}.id.primaryKey === "${q}" || ${v}.name === "${q}")`;
 }
 
 function generateQueryScript(params: QueryOmnifocusParams): string {
@@ -419,7 +438,17 @@ function generateQueryScript(params: QueryOmnifocusParams): string {
       ` : ''}
       
       // Apply filters
+      let incomplete = false;
       let filtered = items.filter(item => {
+        if (incomplete || outOfTime(0.7)) {
+          incomplete = true;
+          return false;
+        }
+
+        // The flag is far cheaper to read than the status below, so rule items
+        // out on it first.
+        ${typeof filters.flagged === 'boolean' ? `if (item.flagged !== ${filters.flagged}) return false;` : ''}
+
         // Skip completed/dropped unless explicitly requested
         if (!${includeCompleted}) {
           if (entityType === "tasks") {
@@ -456,18 +485,28 @@ function generateQueryScript(params: QueryOmnifocusParams): string {
       if (${summary}) {
         return JSON.stringify({
           count: filtered.length,
+          incomplete: incomplete,
           error: null
         });
       }
       
       // Transform items to return only requested fields
-      const results = filtered.map(item => {
+      const toOutput = item => {
         ${generateFieldMapping(entity, fields)}
-      });
+      };
+      const results = [];
+      for (let i = 0; i < filtered.length; i++) {
+        if (outOfTime(1)) {
+          incomplete = true;
+          break;
+        }
+        results.push(toOutput(filtered[i]));
+      }
       
       return JSON.stringify({
         items: results,
         count: results.length,
+        incomplete: incomplete,
         error: null
       });
       
@@ -534,7 +573,7 @@ function generateFilterConditions(entity: string, filters: any): string {
 
     if (filters.tags && filters.tags.length > 0) {
       const tagCondition = filters.tags.map((tag: string) =>
-        `item.tags.some(t => t.name === "${escapeJXA(tag)}")`
+        `item.tags.some(t => ${tagRefMatch('t', tag)})`
       ).join(' || ');
       conditions.push(`if (!(${tagCondition})) return false;`);
     }
@@ -689,7 +728,7 @@ function generateFilterConditions(entity: string, filters: any): string {
 
     if (filters.tags && filters.tags.length > 0) {
       const tagCondition = filters.tags.map((tag: string) =>
-        `_projectTags.some(t => t.name === "${escapeJXA(tag)}")`
+        `_projectTags.some(t => ${tagRefMatch('t', tag)})`
       ).join(' || ');
       conditions.push(`
         {
@@ -911,6 +950,7 @@ function generateFieldMapping(entity: string, fields?: string[]): string {
           deferDate: formatDate(item.deferDate),
           plannedDate: formatDate(item.plannedDate),
           tagNames: item.tags ? item.tags.map(t => t.name) : [],
+          tags: ${TAG_OBJECTS_JS},
           projectName: item.containingProject ? item.containingProject.name : (item.inInbox ? "Inbox" : null),
           estimatedMinutes: item.estimatedMinutes || null,
           note: item.note || "",
@@ -928,6 +968,7 @@ function generateFieldMapping(entity: string, fields?: string[]): string {
           folderName: item.parentFolder ? item.parentFolder.name : null,
           taskCount: taskArray.length,
           tagNames: item.tags ? item.tags.map(t => t.name) : [],
+          tags: ${TAG_OBJECTS_JS},
           flagged: item.flagged || false,
           dueDate: formatDate(item.dueDate),
           deferDate: formatDate(item.deferDate),
@@ -996,7 +1037,7 @@ function generateFieldMapping(entity: string, fields?: string[]): string {
     } else if (field === 'tagNames') {
       return `tagNames: item.tags ? item.tags.map(t => t.name) : []`;
     } else if (field === 'tags') {
-      return `tags: item.tags ? item.tags.map(t => t.id.primaryKey) : []`;
+      return `tags: ${TAG_OBJECTS_JS}`;
     } else if (field === 'projectName') {
       return `projectName: item.containingProject ? item.containingProject.name : (item.inInbox ? "Inbox" : null)`;
     } else if (field === 'projectId') {

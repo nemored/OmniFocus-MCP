@@ -28,7 +28,9 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
       let output = `## ${args.perspectiveName} Perspective (${items.length} items)\n\n`;
       
       if (items.length === 0) {
-        output += "No items visible in this perspective.";
+        output += result.incomplete
+          ? "No matches in the part searched."
+          : "No items visible in this perspective.";
       } else {
         // Format each item
         items.forEach(item => {
@@ -94,6 +96,10 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
       
       if (items.length === args.limit) {
         output += `\n⚠️ Results limited to ${args.limit} items. More may be available in this perspective.`;
+      }
+      
+      if (result.incomplete) {
+        output += `\n⚠️ Incomplete: OmniFocus ran out of time before finishing, so items are missing.`;
       }
       
       return {

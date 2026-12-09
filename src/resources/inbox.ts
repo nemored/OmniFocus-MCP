@@ -11,7 +11,9 @@ export async function readInbox(logger: Logger): Promise<ReadResourceResult> {
     fields: ['id', 'name', 'flagged', 'dueDate', 'deferDate', 'tagNames', 'taskStatus', 'note']
   });
 
-  const data = result.success ? result.items ?? [] : { error: result.error };
+  const data = !result.success ? { error: result.error }
+    : result.incomplete ? { incomplete: true, items: result.items ?? [] }
+    : result.items ?? [];
 
   return {
     contents: [{

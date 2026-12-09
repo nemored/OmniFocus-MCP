@@ -13,7 +13,9 @@ export async function readProject(uri: URL, variables: Variables, logger: Logger
     fields: ['id', 'name', 'flagged', 'dueDate', 'deferDate', 'taskStatus', 'tagNames', 'parentId', 'note', 'estimatedMinutes']
   });
 
-  const data = result.success ? result.items ?? [] : { error: result.error };
+  const data = !result.success ? { error: result.error }
+    : result.incomplete ? { incomplete: true, items: result.items ?? [] }
+    : result.items ?? [];
 
   return {
     contents: [{

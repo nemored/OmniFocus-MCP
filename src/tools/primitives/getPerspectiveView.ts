@@ -11,6 +11,7 @@ interface PerspectiveViewResult {
   success: boolean;
   items?: any[];
   error?: string;
+  incomplete?: boolean;
   debug?: {
     rules: any;
     tasksEvaluated: number;
@@ -60,6 +61,7 @@ export async function getPerspectiveView(params: GetPerspectiveViewParams): Prom
     return {
       success: true,
       items: items,
+      incomplete: result.incomplete === true,
       debug: result.debug ? {
         ...result.debug,
         isCustomPerspective: result.isCustomPerspective,

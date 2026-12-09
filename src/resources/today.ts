@@ -18,7 +18,8 @@ export async function readToday(logger: Logger): Promise<ReadResourceResult> {
   const data = {
     dueToday: dueResult.success ? dueResult.items ?? [] : [],
     plannedToday: plannedResult.success ? plannedResult.items ?? [] : [],
-    overdue: overdueResult.success ? overdueResult.items ?? [] : []
+    overdue: overdueResult.success ? overdueResult.items ?? [] : [],
+    ...([dueResult, plannedResult, overdueResult].some(r => r.incomplete) && { incomplete: true })
   };
 
   return {

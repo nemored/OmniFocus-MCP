@@ -18,7 +18,7 @@ export const schema = z.object({
     taskName: z.string().optional().describe("Task name; case-insensitive partial match"),
     folderId: z.string().optional().describe("Folder id, including subfolders; tasks match via their containing project"),
     folderName: z.string().optional().describe("Folder name; case-insensitive partial match, may match several folders, each including subfolders. folderId takes precedence"),
-    tags: z.array(z.string()).optional().describe("Tag names; exact match, case-sensitive"),
+    tags: z.array(z.string()).optional().describe("Tag ids, paths (\"A > B\") or names"),
     status: z.array(z.enum(['Next', 'Available', 'Blocked', 'DueSoon', 'Overdue', 'Completed', 'Dropped', 'Active', 'OnHold', 'Done'])).optional().describe("Tasks: Next, Available, Blocked, DueSoon, Overdue, Completed, Dropped. Projects: Active, OnHold, Done, Dropped. Folders: Active, Dropped"),
     flagged: z.boolean().optional().describe("true = flagged only, false = unflagged only"),
     dueWithin: z.union([z.number(), z.string()]).optional().describe("Due by the end of the given day; overdue included"),
@@ -39,7 +39,7 @@ export const schema = z.object({
     reviewDue: z.boolean().optional().describe("true = projects due for review (projects only)")
   }).optional().describe("Filter names differ from field names (filter: inbox; field: inInbox). Filters AND together; array filters (tags, status) OR within the array. Date filters accept a number of days from today, 'today', 'tomorrow', 'this week', 'next week', or 'YYYY-MM-DD'"),
 
-  fields: z.array(z.string()).optional().describe("Only return the listed fields (smaller responses). Tasks: id, name, note, flagged, taskStatus, dueDate, deferDate, plannedDate, effectiveDueDate, effectiveDeferDate, effectivePlannedDate, completionDate, dropDate, effectiveDropDate, estimatedMinutes, tagNames, tags, projectName, projectId, parentId, childIds, hasChildren, sequential, completedByChildren, inInbox, isRepeating, repetitionRule (ICS, e.g. FREQ=WEEKLY;INTERVAL=2), repetitionMethod (Fixed | DeferUntilDate | DueDate), repetitionAnchor (DeferDate | DueDate | PlannedDate), repetitionSchedule, catchUpAutomatically, isPastOccurrence, modificationDate, creationDate. Projects: id, name, status, note, folderName, folderID, sequential, dueDate, deferDate, effectiveDueDate, effectiveDeferDate, completionDate, dropDate, effectiveDropDate, completedByChildren, containsSingletonActions, taskCount, tasks, nextReviewDate, reviewInterval, modificationDate, creationDate, flagged, tagNames, isPastOccurrence, and the repetition fields above. Folders: id, name, path, parentFolderID, status, projectCount, projects, subfolders"),
+  fields: z.array(z.string()).optional().describe("Only return the listed fields (smaller responses). Tasks: id, name, note, flagged, taskStatus, dueDate, deferDate, plannedDate, effectiveDueDate, effectiveDeferDate, effectivePlannedDate, completionDate, dropDate, effectiveDropDate, estimatedMinutes, tagNames, tags, projectName, projectId, parentId, childIds, hasChildren, sequential, completedByChildren, inInbox, isRepeating, repetitionRule (ICS, e.g. FREQ=WEEKLY;INTERVAL=2), repetitionMethod (Fixed | DeferUntilDate | DueDate), repetitionAnchor (DeferDate | DueDate | PlannedDate), repetitionSchedule, catchUpAutomatically, isPastOccurrence, modificationDate, creationDate. Projects: id, name, status, note, folderName, folderID, sequential, dueDate, deferDate, effectiveDueDate, effectiveDeferDate, completionDate, dropDate, effectiveDropDate, completedByChildren, containsSingletonActions, taskCount, tasks, nextReviewDate, reviewInterval, modificationDate, creationDate, flagged, tagNames, tags, isPastOccurrence, and the repetition fields above. Folders: id, name, path, parentFolderID, status, projectCount, projects, subfolders"),
 
   limit: z.number().int().min(0).optional().describe("Max items to return"),
 
@@ -57,6 +57,9 @@ export const schema = z.object({
 // see resolveDateFilter's `direction` param.
 const PAST_LOOKING_DATE_FIELDS = ['addedWithin', 'completedWithin', 'droppedWithin'] as const;
 const FUTURE_LOOKING_DATE_FIELDS = ['dueWithin', 'deferredUntil', 'plannedWithin', 'dueOn', 'deferOn', 'plannedOn', 'addedOn', 'completedOn', 'droppedOn'] as const;
+
+const INCOMPLETE_WARNING =
+  '⚠️ Incomplete: OmniFocus ran out of time before finishing, so matches are missing. Narrow the query.';
 
 export async function handler(args: z.infer<typeof schema>, extra: RequestHandlerExtra) {
   try {
@@ -86,13 +89,20 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
         return {
           content: [{
             type: "text" as const,
-            text: `Found ${result.count} ${args.entity} matching your criteria.`
+            text: result.incomplete
+              ? `Found at least ${result.count} ${args.entity} matching your criteria. ${INCOMPLETE_WARNING}`
+              : `Found ${result.count} ${args.entity} matching your criteria.`
           }]
         };
       } else {
         // Format the results in a compact, readable format
         const items = result.items || [];
-        let output = formatQueryResults(items, args.entity);
+        let output = result.incomplete && items.length === 0
+          ? `No matches in the part searched.`
+          : formatQueryResults(items, args.entity);
+        if (result.incomplete) {
+          output += `\n\n${INCOMPLETE_WARNING}`;
+        }
         
         // Add metadata about the query
         if (items.length === args.limit) {
@@ -135,6 +145,11 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
 // header) was measured at ~15% overhead on typical results and carried no
 // information. The count line stays — it's the one thing the items themselves
 // don't say.
+/** "Parent > Leaf [id]" for each tag, so same-named tags can be told apart and passed back to edit_item. */
+function formatTags(tags: { id: string; name: string; path: string }[]): string {
+  return tags.map(t => `${t.path ?? t.name} [${t.id}]`).join(', ');
+}
+
 function formatQueryResults(items: any[], entity: string): string {
   if (items.length === 0) {
     return `No ${entity} found matching the specified criteria.`;
@@ -196,7 +211,9 @@ function formatTasks(tasks: any[]): string {
     }
     
     // Tags
-    if (task.tagNames?.length > 0) {
+    if (task.tags?.length > 0) {
+      parts.push(`<${formatTags(task.tags)}>`);
+    } else if (task.tagNames?.length > 0) {
       parts.push(`<${task.tagNames.join(',')}>`);
     }
     
@@ -290,7 +307,7 @@ function formatProjects(projects: any[]): string {
       : '';
 
     const id = project.id ? ` [${project.id}]` : '';
-    const tags = project.tagNames?.length > 0 ? ` <${project.tagNames.join(',')}>` : '';
+    const tags = project.tags?.length > 0 ? ` <${formatTags(project.tags)}>` : (project.tagNames?.length > 0 ? ` <${project.tagNames.join(',')}>` : '');
 
     const pastOccurrence = project.isPastOccurrence ? ' ⟲ past occurrence — not a duplicate' : '';
 

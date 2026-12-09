@@ -11,7 +11,7 @@ export async function readPerspective(uri: URL, variables: Variables, logger: Lo
   const result = await getPerspectiveView({ perspectiveName: name });
 
   const data = result.success
-    ? { items: result.items ?? [] }
+    ? { items: result.items ?? [], ...(result.incomplete && { incomplete: true }) }
     : { error: result.error };
 
   return {
